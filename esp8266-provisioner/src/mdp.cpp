@@ -7,6 +7,8 @@
 #include <MD5Builder.h>
 #include <base64.hpp>
 #include <time.h>
+#include <bearssl/bearssl_block.h>
+#include <bearssl/bearssl_hash.h>
 
 // ----------------------------------------------------------------
 // Random message ID: 32 lowercase hex chars from hardware RNG.
@@ -93,6 +95,55 @@ bool mdp_base64_decode(const String &encoded, String &out) {
     out = reinterpret_cast<char *>(buf);
     delete[] buf;
     return true;
+}
+
+// ----------------------------------------------------------------
+// WifiX password encryption.
+//
+// Newer firmware uses Appliance.Config.WifiX where the password is
+// AES-256-CBC encrypted (all-zero IV, zero padding). The key is the
+// lowercase hex md5 of type + uuid + macAddress from System.All.
+// ----------------------------------------------------------------
+static void mdp_md5_hex(const String &data, char out[33]) {
+    br_md5_context ctx;
+    uint8_t digest[16];
+    static const char hexchars[] = "0123456789abcdef";
+
+    br_md5_init(&ctx);
+    br_md5_update(&ctx, data.c_str(), data.length());
+    br_md5_out(&ctx, digest);
+
+    for (int i = 0; i < 16; i++) {
+        out[i * 2]     = hexchars[digest[i] >> 4];
+        out[i * 2 + 1] = hexchars[digest[i] & 0x0F];
+    }
+    out[32] = '\0';
+}
+
+String mdp_wifix_password(const String &password, const String &type,
+                          const String &uuid, const String &mac) {
+    char key[33];
+    mdp_md5_hex(type + uuid + mac, key);
+
+    // Zero-pad to the next AES block boundary. A full block is added
+    // when the password length is already a multiple of 16.
+    size_t len = password.length();
+    size_t paddedLen = len + (16 - len % 16);
+
+    uint8_t *buf = new uint8_t[paddedLen];
+    memcpy(buf, password.c_str(), len);
+    memset(buf + len, 0, paddedLen - len);
+
+    uint8_t iv[16];
+    memset(iv, '0', sizeof(iv));
+
+    br_aes_ct_cbcenc_keys ctx;
+    br_aes_ct_cbcenc_init(&ctx, key, 32);
+    br_aes_ct_cbcenc_run(&ctx, iv, buf, paddedLen);
+
+    String result = mdp_base64_encode(buf, paddedLen);
+    delete[] buf;
+    return result;
 }
 
 // ----------------------------------------------------------------

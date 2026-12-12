@@ -74,6 +74,11 @@ Password: 1234_5ac868a81f2f21b4a87f7d2bb3467cb5
 # meross-device wifi -url URL -bssid 2c:6e:a4:55:c6:47 -password test
 ```
 
+The `wifi` command checks the device abilities and automatically uses
+`Appliance.Config.WifiX` (AES encrypted password) when the device supports it,
+falling back to `Appliance.Config.Wifi`. Use `-wifi-namespace wifi|wifix` to
+force a specific namespace and `-verbose` to see which one was used.
+
 After the Wi-Fi command completes the device will restart.
 
 ## Step 3: Connecting to Broker

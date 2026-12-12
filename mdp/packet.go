@@ -75,6 +75,7 @@ type Header struct {
 	Method         Method   `json:"method,omitempty"`
 	Namespace      string   `json:"namespace,omitempty"`
 	PayloadVersion int      `json:"payloadVersion,omitempty"`
+	TriggerSrc     string   `json:"triggerSrc,omitempty"`
 	Signature      string   `json:"sign,omitempty"`
 	Timestamp      Unixtime `json:"timestamp,omitempty"`
 	TimestampMS    int64    `json:"timestampMs,omitempty"`
@@ -93,6 +94,7 @@ func NewPacket(ns string, m Method, p json.RawMessage) *Packet {
 			Method:         m,
 			Namespace:      ns,
 			PayloadVersion: 1,
+			TriggerSrc:     "MerossClient",
 			Timestamp:      Unixtime{time.Now()},
 		},
 		Payload: p,
@@ -117,6 +119,18 @@ func (p *Packet) Unmarshal(v interface{}) error {
 		return err
 	}
 	return json.Unmarshal(p.Payload, v)
+}
+
+// Ack returns an error if the response packet reports an error.
+func (p *Packet) Ack() error {
+	if p.Header.Method == Method_ERROR {
+		var err Error
+		if e := json.Unmarshal(p.Payload, &err); e != nil {
+			return e
+		}
+		return err
+	}
+	return nil
 }
 
 // Sign signs the packet using the key provided and returns a signature

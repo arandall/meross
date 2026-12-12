@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
 #include <ArduinoJson.h>
-#include <time.h>
 
 #include "config.h"
 #include "mdp.h"
@@ -10,11 +9,11 @@
 // State machine
 // ----------------------------------------------------------------
 enum State {
-    NTP_SYNC,
     SCANNING,
     CONNECTING,
     TRACE,
     SYSTEM_ALL,
+    ABILITY_CHECK,
     WIFI_LIST_CHECK,
     WIFI_LIST_WAIT,
     PROVISION_KEY,
@@ -82,7 +81,7 @@ static bool is_meross_ap(const String &ssid, const String &bssid) {
 // ----------------------------------------------------------------
 // State variables
 // ----------------------------------------------------------------
-static State        s_state     = NTP_SYNC;
+static State        s_state     = SCANNING;
 static unsigned long s_stateTs  = 0;       // millis() at last state entry
 static String       s_targetBssid;
 static String       s_targetSsid;
@@ -90,6 +89,13 @@ static DeviceAttempt *s_currentAttempt = nullptr;
 
 // MAC address of the Meross device currently being provisioned.
 static char s_deviceMAC[18];
+
+// Hardware details used to build the WifiX password key.
+static String s_deviceType;
+static String s_deviceUUID;
+
+// Whether the device supports Appliance.Config.WifiX.
+static bool s_wifiX = false;
 
 // BSSID of the target SSID as reported by the device's WifiList.
 static String s_targetWifiBssid;
@@ -122,32 +128,12 @@ void setup() {
 
     memset(s_attempts, 0, sizeof(s_attempts));
 
-    // Connect to home WiFi to get NTP sync
-    Serial.printf("[wifi] Connecting to %s\n", HOME_SSID);
     WiFi.mode(WIFI_STA);
     Serial.printf("[boot] Provisioner MAC: %s\n", WiFi.macAddress().c_str());
-    WiFi.begin(HOME_SSID, HOME_PASSWORD);
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
-    }
-    Serial.printf("\n[wifi] Connected, IP: %s\n", WiFi.localIP().toString().c_str());
-
-    configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
-    enter_state(NTP_SYNC);
 }
 
 void loop() {
     switch (s_state) {
-
-    // ---- Wait for NTP clock ------------------------------------
-    case NTP_SYNC: {
-        if (time(nullptr) > 1700000000L) {
-            Serial.println("[ntp] Time synced");
-            enter_state(SCANNING);
-        }
-        break;
-    }
 
     // ---- Scan for Meross APs -----------------------------------
     case SCANNING: {
@@ -198,6 +184,10 @@ void loop() {
         Serial.printf("[wifi] Connected to Meross AP, IP: %s\n",
                       WiFi.localIP().toString().c_str());
 
+        s_wifiX = false;
+        s_deviceType = "";
+        s_deviceUUID = "";
+
         // Decide whether to run TRACE first
         if (s_currentAttempt && s_currentAttempt->lastAttempt != 0) {
             enter_state(TRACE);
@@ -239,6 +229,32 @@ void loop() {
                 doc["payload"]["all"]["system"]["hardware"]["macAddress"] | "",
                 sizeof(s_deviceMAC) - 1);
         s_deviceMAC[sizeof(s_deviceMAC) - 1] = '\0';
+        s_deviceType = doc["payload"]["all"]["system"]["hardware"]["type"] | "";
+        s_deviceUUID = doc["payload"]["all"]["system"]["hardware"]["uuid"] | "";
+        enter_state(ABILITY_CHECK);
+        break;
+    }
+
+    // ---- Check Appliance.System.Ability for WifiX --------------
+    case ABILITY_CHECK: {
+        Serial.println("[mdp] Checking Appliance.System.Ability for WifiX");
+        String pkt = mdp_build_packet(
+            "Appliance.System.Ability", "GET", "{}", "");
+        JsonDocument doc;
+        if (!mdp_post(pkt, doc) || mdp_is_error(doc)) {
+            Serial.println("[mdp] Ability GET failed, assuming Wifi");
+        } else {
+            JsonObject ability = doc["payload"]["ability"].as<JsonObject>();
+            s_wifiX = !ability.isNull() &&
+                      ability.containsKey("Appliance.Config.WifiX");
+            if (s_wifiX && (s_deviceType.length() == 0 ||
+                            s_deviceUUID.length() == 0 ||
+                            s_deviceMAC[0] == '\0')) {
+                Serial.println("[mdp] Missing hardware details, falling back to Wifi");
+                s_wifiX = false;
+            }
+        }
+        Serial.printf("[mdp] WifiX support: %s\n", s_wifiX ? "yes" : "no");
         enter_state(WIFI_LIST_CHECK);
         break;
     }
@@ -310,24 +326,35 @@ void loop() {
         break;
     }
 
-    // ---- Appliance.Config.Wifi ---------------------------------
+    // ---- Appliance.Config.Wifi / WifiX -------------------------
     case PROVISION_WIFI: {
-        Serial.println("[mdp] Sending Appliance.Config.Wifi");
-
         String encSsid = mdp_base64_encode(TARGET_SSID);
-        String encPass = mdp_base64_encode(TARGET_PASSWORD);
-
         String payload;
-        payload  = "{\"wifi\":{";
-        payload += "\"ssid\":\"";     payload += encSsid;            payload += "\",";
-        payload += "\"password\":\""; payload += encPass;            payload += "\",";
-        payload += "\"bssid\":\"";    payload += s_targetWifiBssid;  payload += "\",";
-        payload += "\"channel\":3,\"encryption\":6,\"cipher\":3}}";
+        const char *ns;
 
-        String pkt = mdp_build_packet("Appliance.Config.Wifi", "SET", payload, "");
+        if (s_wifiX) {
+            Serial.println("[mdp] Sending Appliance.Config.WifiX");
+            String encPass = mdp_wifix_password(
+                TARGET_PASSWORD, s_deviceType, s_deviceUUID, s_deviceMAC);
+            payload  = "{\"wifi\":{";
+            payload += "\"ssid\":\"";     payload += encSsid;  payload += "\",";
+            payload += "\"password\":\""; payload += encPass;  payload += "\"}}";
+            ns = "Appliance.Config.WifiX";
+        } else {
+            Serial.println("[mdp] Sending Appliance.Config.Wifi");
+            String encPass = mdp_base64_encode(TARGET_PASSWORD);
+            payload  = "{\"wifi\":{";
+            payload += "\"ssid\":\"";     payload += encSsid;            payload += "\",";
+            payload += "\"password\":\""; payload += encPass;            payload += "\",";
+            payload += "\"bssid\":\"";    payload += s_targetWifiBssid;  payload += "\",";
+            payload += "\"channel\":3,\"encryption\":6,\"cipher\":3}}";
+            ns = "Appliance.Config.Wifi";
+        }
+
+        String pkt = mdp_build_packet(ns, "SET", payload, "");
         JsonDocument doc;
         if (!mdp_post(pkt, doc) || mdp_is_error(doc)) {
-            Serial.println("[mdp] Config.Wifi failed");
+            Serial.printf("[mdp] %s failed\n", ns);
         } else {
             Serial.println("[mdp] Provisioning complete!");
             String sig = mdp_sign(String(s_deviceMAC), MQTT_KEY, "");

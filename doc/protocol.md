@@ -74,6 +74,7 @@ Each header contains the following keys
 | method         | used to describe request/response action `GET`/`GETACK`, `SET`/`SETACK`, `PUSH`, `ERROR`                       |
 | namespace      | [ability](#abilities) being used                                                                               |
 | payloadVersion | I assume this is for future payload versions, only ever seen `1` being used                                    |
+| triggerSrc     | Source of the request. Newer firmware expects this header, e.g. `MerossClient`.                                 |
 | sign           | Signing value equal to md5(`messageId` + `key` + `timestamp`) where `key` is defined in `Appliance.Config.Key` |
 | timestamp      | Time in seconds past Epoch                                                                                     |
 | timestampMs    | Time millisecond component (appeared in newer firmware versions `6.1.8+` probably sooner)                      |
@@ -201,6 +202,37 @@ Method: `SET`
 | .wifi.encryption | encryption used by network                              |
 | .wifi.password   | base64 encoded string of password to connect to network |
 | .wifi.bssid      | base64 encoded string of SSID                           |
+
+Method: `SETACK`
+
+```json
+{}
+```
+
+#### Appliance.Config.WifiX
+
+Used to set Wi-Fi SSID/Password on newer firmware. Devices that advertise this
+ability expect the password to be AES encrypted rather than base64 encoded.
+
+Method: `SET`
+
+```json
+{
+  "wifi": {
+    "ssid": "c3NpZAo=",
+    "password": "MHM782T8Uay1Si4260RdcA=="
+  }
+}
+```
+
+| Field          | Description                                                          |
+|----------------|----------------------------------------------------------------------|
+| .wifi.ssid     | base64 encoded SSID                                                  |
+| .wifi.password | AES encrypted password, base64 encoded                               |
+
+The AES key is the hex representation of md5(`type` + `uuid` + `macAddress`)
+from `Appliance.System.All` (32 ASCII characters, AES-256). Encryption uses CBC
+with an all-zero IV and zero padding.
 
 Method: `SETACK`
 

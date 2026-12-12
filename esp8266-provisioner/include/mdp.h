@@ -30,6 +30,12 @@ String mdp_base64_encode(const String &s);
 // Base64 decode. Returns true on success.
 bool mdp_base64_decode(const String &encoded, String &out);
 
+// Encrypt a WiFi password for Appliance.Config.WifiX. The key is the
+// lowercase hex md5 of type + uuid + mac, AES-256-CBC with an all-zero
+// IV and zero padding.
+String mdp_wifix_password(const String &password, const String &type,
+                          const String &uuid, const String &mac);
+
 // POST a packet to the Meross device and deserialise the JSON response.
 // Returns false on HTTP error or JSON parse failure.
 bool mdp_post(const String &packetJson, JsonDocument &doc);
