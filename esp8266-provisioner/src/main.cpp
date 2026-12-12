@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
 #include <ArduinoJson.h>
-#include <time.h>
 
 #include "config.h"
 #include "mdp.h"
@@ -10,7 +9,6 @@
 // State machine
 // ----------------------------------------------------------------
 enum State {
-    NTP_SYNC,
     SCANNING,
     CONNECTING,
     TRACE,
@@ -82,7 +80,7 @@ static bool is_meross_ap(const String &ssid, const String &bssid) {
 // ----------------------------------------------------------------
 // State variables
 // ----------------------------------------------------------------
-static State        s_state     = NTP_SYNC;
+static State        s_state     = SCANNING;
 static unsigned long s_stateTs  = 0;       // millis() at last state entry
 static String       s_targetBssid;
 static String       s_targetSsid;
@@ -122,32 +120,12 @@ void setup() {
 
     memset(s_attempts, 0, sizeof(s_attempts));
 
-    // Connect to home WiFi to get NTP sync
-    Serial.printf("[wifi] Connecting to %s\n", HOME_SSID);
     WiFi.mode(WIFI_STA);
     Serial.printf("[boot] Provisioner MAC: %s\n", WiFi.macAddress().c_str());
-    WiFi.begin(HOME_SSID, HOME_PASSWORD);
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
-    }
-    Serial.printf("\n[wifi] Connected, IP: %s\n", WiFi.localIP().toString().c_str());
-
-    configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
-    enter_state(NTP_SYNC);
 }
 
 void loop() {
     switch (s_state) {
-
-    // ---- Wait for NTP clock ------------------------------------
-    case NTP_SYNC: {
-        if (time(nullptr) > 1700000000L) {
-            Serial.println("[ntp] Time synced");
-            enter_state(SCANNING);
-        }
-        break;
-    }
 
     // ---- Scan for Meross APs -----------------------------------
     case SCANNING: {

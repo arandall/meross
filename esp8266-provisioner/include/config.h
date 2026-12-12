@@ -1,13 +1,6 @@
 #pragma once
 
 // ============================================================
-// WiFi the ESP8266 uses on boot to sync NTP time.
-// May be the same as TARGET_SSID / TARGET_PASSWORD.
-// ============================================================
-#define HOME_SSID     "YourWiFiSSID"
-#define HOME_PASSWORD "YourWiFiPassword"
-
-// ============================================================
 // Target WiFi network that Meross devices will be provisioned
 // to connect to after configuration.
 // ============================================================
@@ -29,12 +22,6 @@
 
 // User ID assigned to your Meross account (sent as a string).
 #define MQTT_USER_ID "9876543210"
-
-// ============================================================
-// NTP servers used for time sync on boot.
-// ============================================================
-#define NTP_SERVER_1 "pool.ntp.org"
-#define NTP_SERVER_2 "time.nist.gov"
 
 // ============================================================
 // Scanning & timing

@@ -8,16 +8,13 @@ sequence over HTTP — without any cloud dependency.
 
 ## How it works
 
-On boot the device syncs NTP via your home WiFi, then continuously scans for
-unconfigured Meross APs (`Meross_SW_*` SSID or `48:e1:e9`/`34:29:8f` OUI).
-When one is found it connects and runs the following provisioning flow:
+On boot the device continuously scans for unconfigured Meross APs
+(`Meross_SW_*` SSID or `48:e1:e9`/`34:29:8f` OUI). When one is found it connects
+and runs the following provisioning flow:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> NTP_SYNC
-
-    NTP_SYNC --> SCANNING        : time synced (Unix ts > 1,700,000,000)
-    NTP_SYNC --> NTP_SYNC        : failed, retry after 10 s
+    [*] --> SCANNING
 
     SCANNING --> CONNECTING      : Meross AP found\n(SSID prefix or OUI match)
     SCANNING --> SCANNING        : not found — wait SCAN_INTERVAL_MS
@@ -67,8 +64,6 @@ both formats are handled correctly.
 
 - [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation.html) or PlatformIO IDE
 - Wemos D1 Mini v4 (or any ESP8266 board — adjust `board` in `platformio.ini`)
-- The target WiFi network must be the same one the D1 Mini can reach on boot
-  (for NTP sync). `HOME_SSID` and `TARGET_SSID` may be the same value.
 
 ---
 
@@ -78,7 +73,6 @@ Edit [`include/config.h`](include/config.h) before building:
 
 | Constant | Description |
 |---|---|
-| `HOME_SSID` / `HOME_PASSWORD` | WiFi the D1 Mini uses on boot to sync NTP |
 | `TARGET_SSID` / `TARGET_PASSWORD` | Network to provision Meross devices onto |
 | `MQTT_HOST` / `MQTT_PORT` | Primary MQTT broker |
 | `MQTT_SECOND_HOST` / `MQTT_SECOND_PORT` | Secondary broker (set `""` / `0` if unused) |
@@ -137,9 +131,8 @@ pio device monitor --baud 115200
 ### Expected serial output
 
 ```
-[boot] Meross ESP8266 provisioner starting.
-[ntp] Connecting to home WiFi for NTP sync...
-[ntp] Time synced: 1745000000
+[boot] Meross provisioner starting
+[boot] Provisioner MAC: 84:f3:eb:xx:xx:xx
 [scan] Scanning for Meross APs...
 [scan] Found Meross AP: SSID=Meross_SW_ef1a  BSSID=48:e1:e9:xx:xx:xx
 [connect] Connecting to Meross_SW_ef1a ...
