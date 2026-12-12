@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 )
 
 type command interface {
@@ -92,7 +93,7 @@ func (c *commander) flagSet(fs *flag.FlagSet) {
 }
 
 func (args *commander) client() *client {
-	c, err := NewClient(http.DefaultClient, WithUrlString(args.url), WithKey(args.key))
+	c, err := NewClient(&http.Client{Timeout: 30 * time.Second}, WithUrlString(args.url), WithKey(args.key))
 	if err != nil {
 		panic(err)
 	}

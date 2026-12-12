@@ -21,8 +21,8 @@ func (cmd *configure) FlagSet(fs *flag.FlagSet) {
 	fs.StringVar(&cmd.userID, "user-id", "", "user-id")
 	fs.StringVar(&cmd.host, "mqtt-host", "", "MQTT host")
 	fs.IntVar(&cmd.port, "mqtt-port", 8883, "MQTT port")
-	fs.StringVar(&cmd.secondHost, "second-mqtt-host", "", "Secondary MQTT host (optional)")
-	fs.IntVar(&cmd.secondPort, "second-mqtt-port", 8883, "Secondary MQTT port (optional)")
+	fs.StringVar(&cmd.secondHost, "second-mqtt-host", "", "Secondary MQTT host (defaults to primary)")
+	fs.IntVar(&cmd.secondPort, "second-mqtt-port", 8883, "Secondary MQTT port")
 	fs.BoolVar(&cmd.quiet, "quiet", false, "don't show username/password configured on device")
 }
 
@@ -36,24 +36,30 @@ func (cmd *configure) Run(c *client) error {
 	if c.key == "" {
 		return errors.New("-key flag is required")
 	}
+	secondHost, secondPort := cmd.secondHost, cmd.secondPort
+	if secondHost == "" {
+		secondHost, secondPort = cmd.host, cmd.port
+	}
 	config := &mdp.MQTTConfig{
 		UserID: cmd.userID,
 		Key:    c.key,
 		Gateway: mdp.Gateway{
-			Host: cmd.host,
-			Port: cmd.port,
+			Host:       cmd.host,
+			Port:       cmd.port,
+			SecondHost: secondHost,
+			SecondPort: secondPort,
 		},
-	}
-	if cmd.secondHost != "" {
-		config.Gateway.SecondHost = cmd.secondHost
-		config.Gateway.SecondPort = cmd.secondPort
 	}
 
 	mqtt, err := mdp.MQTT(config)
 	if err != nil {
 		return err
 	}
-	if _, err := c.Do(mqtt); err != nil {
+	resp, err := c.Do(mqtt)
+	if err != nil {
+		return err
+	}
+	if err := resp.Ack(); err != nil {
 		return err
 	}
 

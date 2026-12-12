@@ -55,12 +55,18 @@ func WithUrlString(u string) option {
 
 // Do sends a request to the HTTP URL configured.
 func (c *client) Do(p *mdp.Packet) (*mdp.Packet, error) {
+	if p.Header.From == "" {
+		p.Header.From = c.url.String()
+	}
 	p.Sign(c.key)
 	b, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequest("POST", c.url.String(), bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Add("Content-Type", "application/json; charset=UTF-8")
 	resp, err := c.Client.Do(req)
 	if err != nil {
