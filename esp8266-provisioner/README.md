@@ -25,8 +25,10 @@ stateDiagram-v2
 
     TRACE --> SYSTEM_ALL         : always (log trace result)
 
-    SYSTEM_ALL --> WIFI_LIST_CHECK : success
-    SYSTEM_ALL --> SCANNING        : request failed
+    SYSTEM_ALL --> ABILITY_CHECK  : success
+    SYSTEM_ALL --> SCANNING       : request failed
+
+    ABILITY_CHECK --> WIFI_LIST_CHECK : parse WifiX support
 
     WIFI_LIST_CHECK --> PROVISION_KEY  : target SSID visible
     WIFI_LIST_CHECK --> WIFI_LIST_WAIT : not visible — log error
@@ -57,6 +59,13 @@ Meross devices may report BSSIDs using either `:` or `-` as a byte separator
 (firmware-version-dependent). The provisioner stores the raw BSSID string from
 the `wifiList` response and forwards it unchanged in `Appliance.Config.Wifi`, so
 both formats are handled correctly.
+
+### WiFi configuration (Wifi / WifiX)
+Newer devices advertise `Appliance.Config.WifiX`, which expects the WiFi password
+to be AES encrypted rather than base64 encoded. After fetching `System.All`, the
+provisioner checks `Appliance.System.Ability` and uses `WifiX` when available,
+otherwise it falls back to `Appliance.Config.Wifi`. The WifiX key is the
+lowercase hex md5 of `type` + `uuid` + `macAddress`, matching the Meross app.
 
 ---
 
@@ -139,6 +148,7 @@ pio device monitor --baud 115200
 [connect] Connected. IP=10.10.10.2
 [sysall] type=mss310  uuid=...  mac=48:e1:e9:xx:xx:xx
 [sysall] firmware=6.1.8  innerIp=
+[mdp] WifiX support: no
 [wifilist] Target SSID found.  bssid=2c:6e:a4:55:c6:47  ch=6
 [key] MQTT config accepted (SETACK).
 [wifi] WiFi config accepted (SETACK). Device will now restart and connect to "YourSSID".
